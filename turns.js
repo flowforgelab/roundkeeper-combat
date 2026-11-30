@@ -116,6 +116,43 @@ $('extraAction').onclick = () => {
   const actor = state.roster.find(c => c.id === state.current)
   $('turnActor').textContent = actor.name + '’s action · ' + ((state.used || 0) + 1) + ' of ' + actionsAllowed(actor)
 }
+function animateAction(actor, target, isSpell, outcome) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const seats = $('table').querySelectorAll('.seat')
+  const source = seats[actor.seat]
+  const destination = seats[target.seat]
+  if (!source || !destination || !source.animate) return
+  const from = source.getBoundingClientRect()
+  const to = destination.getBoundingClientRect()
+  const dx = to.left + to.width / 2 - from.left - from.width / 2
+  const dy = to.top + to.height / 2 - from.top - from.height / 2
+  const distance = Math.hypot(dx, dy) || 1
+  const color = isSpell ? '#a195c0' : '#bf9859'
+  source.animate([{ translate:'0 0' }, { translate:(4*dx/distance)+'px '+(4*dy/distance)+'px' }, { translate:'0 0' }], 220)
+  if (source !== destination) {
+    const table = $('table')
+    const bounds = table.getBoundingClientRect()
+    const spark = document.createElement('span')
+    spark.className = 'action-spark'
+    spark.setAttribute('aria-hidden', 'true')
+    spark.style.left = (from.left + from.width/2 - bounds.left) + 'px'
+    spark.style.top = (from.top + from.height/2 - bounds.top) + 'px'
+    spark.style.backgroundColor = color
+    table.append(spark)
+    const reach = outcome === 'Miss' ? 0.8 : 1
+    const flight = spark.animate([
+      { translate:'0 0', opacity:0 },
+      { opacity:0.85, offset:0.25 },
+      { translate:(dx*reach)+'px '+(dy*reach)+'px', opacity:0 }
+    ], { duration:310, easing:'ease-out' })
+    flight.onfinish = flight.oncancel = () => spark.remove()
+  }
+  if (outcome !== 'Miss') {
+    const pulse = [{ boxShadow:'inset 0 0 0 2px '+color }, { boxShadow:'inset 0 0 0 2px transparent' }]
+    destination.animate(pulse, { duration:260, delay:source === destination ? 0 : 180 })
+    $(target.id)?.animate(pulse, 350)
+  }
+}
 $('play').onsubmit = event => {
   event.preventDefault()
   const actor = state.roster.find(c => c.id === state.current)
@@ -144,4 +181,5 @@ $('play').onsubmit = event => {
   state.used = (state.used || 0) + 1
   if (state.used >= actionsAllowed(actor)) advanceTurn()
   refresh()
+  animateAction(actor, target, isSpell, outcome)
 }
