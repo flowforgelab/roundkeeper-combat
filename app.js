@@ -46,6 +46,8 @@ function render() {
   $('end').textContent = ended ? 'New combat' : 'End combat'
   $('add').hidden = ended
   $('deploy').hidden = ended
+  drawSeats()
+  renderTurn()
   $('rows').replaceChildren()
   state.roster.forEach((c,i) => {
     const row = document.createElement('details')
@@ -89,6 +91,11 @@ function render() {
   })
 }
 function addCombatant(name, roll, creature = null) {
+  if (creature) {
+    let number = 1
+    while (state.roster.some(c => c.name === name + '-' + number)) number++
+    name += '-' + number
+  }
   state.roster.push({ id: crypto.randomUUID(), name, roll, hp: creature?.hp ?? null, note: '', out: false, creature })
   state.roster.sort((a,b) => b.roll-a.roll)
 }
@@ -117,25 +124,47 @@ $('end').onclick = () => {
 }
 function suggestions() {
   $('players').replaceChildren(...state.seats.filter(Boolean).map(name => new Option(name)))
-  $('remove').disabled = state.seats.length <= 1 || !state.seats.includes('')
+  $('remove').disabled = state.seats.length <= 1 || !state.seats.some((name,i) => !name && !state.roster.some(c => c.seat === i))
 }
 function drawSeats() {
   $('table').querySelectorAll('input').forEach(el => el.remove())
-  state.seats.forEach((name,i) => {
-    const angle = i * 2*Math.PI/state.seats.length - Math.PI/2
+  const occupied = new Map()
+  const roster = [...state.roster].sort((a,b) => (a.seat ?? Infinity) - (b.seat ?? Infinity))
+  for (const c of roster) {
+    let pos = c.seat
+    if (!Number.isInteger(pos) || occupied.has(pos)) {
+      pos = state.seats.findIndex((name,i) => name === c.name && !occupied.has(i))
+      if (pos < 0) {
+        pos = 0
+        while (state.seats[pos] || occupied.has(pos)) pos++
+      }
+    }
+    c.seat = pos
+    occupied.set(pos, c)
+  }
+  const count = Math.max(state.seats.length, ...Array.from(occupied.keys(), i => i+1))
+  $('table').classList.toggle('crowded', count > 10)
+  Array.from({length:count}, (_,i) => state.seats[i] || '').forEach((name,i) => {
+    const angle = i * 2*Math.PI/count - Math.PI/2
     const input = document.createElement('input')
     input.className = 'seat'
     input.placeholder = 'Seat ' + (i+1)
     input.setAttribute('aria-label',input.placeholder + ' name')
     input.style.left = (50 + 37*Math.cos(angle))+'%'
     input.style.top = (50 + 41*Math.sin(angle))+'%'
-    input.value = name
+    const combatant = occupied.get(i)
+    input.value = combatant?.name ?? name
+    input.readOnly = Boolean(combatant)
+    input.classList.toggle('acting', Boolean(combatant && combatant.id === state.current && state.phase === 'active'))
+    input.classList.toggle('out', Boolean(combatant?.out))
+    input.title = input.value
     input.oninput = () => { state.seats[i]=input.value; suggestions(); save() }
     $('table').append(input)
   })
-  $('seat').disabled = state.seats.length >= 10
+  $('seat').disabled = false
   suggestions()
+  $('remove').disabled = !state.seats.some((name,i) => !name && !occupied.has(i)) || state.seats.length <= 1
 }
-$('seat').onclick = () => { state.seats.push(''); drawSeats(); save(); $('table').lastChild.focus() }
-$('remove').onclick = () => { state.seats.splice(state.seats.lastIndexOf(''),1); drawSeats(); save() }
+$('seat').onclick = () => { while (state.seats.length < $('table').querySelectorAll('input').length) state.seats.push(''); state.seats.push(''); drawSeats(); save(); $('table').lastChild.focus() }
+$('remove').onclick = () => { const i = state.seats.findLastIndex((name,i) => !name && !state.roster.some(c => c.seat === i)); if (i < 0) return; state.seats.splice(i,1); state.roster.forEach(c => { if (c.seat > i) c.seat-- }); drawSeats(); save() }
 drawSeats()
