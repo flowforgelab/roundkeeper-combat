@@ -108,16 +108,40 @@ $('add').onsubmit = e => {
   addCombatant(name, Number($('roll').value))
   e.target.reset(); refresh(); $('nameField').focus()
 }
-$('advance').onclick = () => {
+function turnSnapshot() {
+  return { current:state.current, round:state.round, used:state.used || 0, extra:state.extra || 0 }
+}
+function actionsAllowed(actor) {
+  return (Number(actor.creature?.actionsPerTurn) || 1) + (state.extra || 0)
+}
+function advanceTurn() {
   const next = nextTurn()
   if (!next) return
-  if (state.phase === 'active') state.history.push({ current:state.current, round:state.round })
+  state.used = 0
+  state.extra = 0
   state.phase = 'active'
   state.current = next.id
   if (next.wraps) state.round++
+}
+$('advance').onclick = () => {
+  if (state.phase === 'active') state.history.push(turnSnapshot())
+  advanceTurn()
   refresh()
 }
-$('undo').onclick = () => { Object.assign(state,state.history.pop()); refresh() }
+$('undo').onclick = () => {
+  const previous = state.history.pop()
+  if (!previous) return
+  state.current = previous.current
+  state.round = previous.round
+  state.used = previous.used || 0
+  state.extra = previous.extra || 0
+  if (previous.resolved) {
+    state.events.pop()
+    const target = state.roster.find(c => c.id === previous.target)
+    if (target && target.hp !== null) target.hp += previous.hpLost
+  }
+  refresh()
+}
 $('end').onclick = () => {
   if (state.phase === 'ended') state = fresh(state.seats)
   else state.phase = 'ended'

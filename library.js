@@ -94,12 +94,13 @@ $('deploy').onsubmit = event => {
   refresh()
   $('matches').textContent = monster.name + ' added to combat.'
 }
+$('moreActions').onclick = () => $('brew').elements.actionsPerTurn.stepUp()
 $('brew').onsubmit = event => {
   event.preventDefault()
   const form = event.target
   const data = Object.fromEntries([...new FormData(form)].map(([key,value]) => [key,value.trim()]))
   if (!data.name) { form.elements.name.focus(); return }
-  const creature = { ...data, hp: Number(data.hp), ac: Number(data.ac), source: 'Homebrew' }
+  const creature = { ...data, actionsPerTurn:Number(data.actionsPerTurn), hp: Number(data.hp), ac: Number(data.ac), source: 'Homebrew' }
   const updated = [...homebrew, creature]
   try { localStorage.setItem(brewKey, JSON.stringify(updated)) }
   catch { $('notice').textContent = 'Could not save the creature in this browser.'; return }

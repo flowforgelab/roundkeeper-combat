@@ -67,7 +67,8 @@ function renderTurn() {
   const active = state.phase === 'active' && actor && !actor.out
   $('turnPanel').hidden = !active
   if (active) {
-    $('turnActor').textContent = actor.name + '’s action'
+    $('turnActor').textContent = actor.name + '’s action' + (actionsAllowed(actor) > 1 ? ' · ' + ((state.used || 0) + 1) + ' of ' + actionsAllowed(actor) : '')
+    $('extraAction').hidden = actor.creature?.source !== 'Homebrew'
     choices = actionsFor(actor.creature)
     for (const id of actor.spellIds || []) {
       const spell = spellbook.find(item => item.id === id)
@@ -109,6 +110,12 @@ $('attackRoll').onclick = () => {
   updateDamageLimit()
   $('rules').textContent = choices[$('action').selectedIndex].text + ' • ' + lastRoll
 }
+$('extraAction').onclick = () => {
+  state.extra = (state.extra || 0) + 1
+  save()
+  const actor = state.roster.find(c => c.id === state.current)
+  $('turnActor').textContent = actor.name + '’s action · ' + ((state.used || 0) + 1) + ' of ' + actionsAllowed(actor)
+}
 $('play').onsubmit = event => {
   event.preventDefault()
   const actor = state.roster.find(c => c.id === state.current)
@@ -123,6 +130,7 @@ $('play').onsubmit = event => {
   let entry = 'Round ' + state.round + ' · ' + actor.name + (isSpell ? ' casts ' : ' uses ') + action + ' against ' + target.name + '.'
   if (lastRoll) entry += ' ' + lastRoll + '.'
   if (outcome !== 'Used') entry += ' ' + outcome + '.'
+  const beforeHP = target.hp
   if (damage) {
     entry += ' ' + damage + ' damage.'
     if (target.hp !== null) {
@@ -132,5 +140,8 @@ $('play').onsubmit = event => {
   }
   state.events ??= []
   state.events.push(entry)
+  state.history.push({ ...turnSnapshot(), resolved:true, target:target.id, hpLost:beforeHP - target.hp })
+  state.used = (state.used || 0) + 1
+  if (state.used >= actionsAllowed(actor)) advanceTurn()
   refresh()
 }
