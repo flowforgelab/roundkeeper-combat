@@ -72,6 +72,13 @@ function renderTurn() {
     $('turnActor').textContent = actor.name + '’s action' + (actionsAllowed(actor) > 1 ? ' · ' + ((state.used || 0) + 1) + ' of ' + actionsAllowed(actor) : '')
     $('extraAction').hidden = actor.creature?.source !== 'Homebrew'
     choices = actor.creature ? actionsFor(actor.creature) : playerProfile(actor).attacks
+    if (!actor.creature) {
+      for (const id of playerProfile(actor).spellIds || []) {
+        const standard = playerSpells.find(s => s.id === id)
+        const brew = spellbook.find(s => s.id === id)
+        if (standard || brew) choices.push(standard || spellAction(brew))
+      }
+    }
     for (const id of actor.spellIds || []) {
       const spell = spellbook.find(item => item.id === id)
       if (spell && !choices.some(choice => choice.id === id)) choices.push(spellAction(spell))
@@ -90,6 +97,8 @@ function renderTurn() {
     $('action').replaceChildren(...groups.values(), new Option('Custom action'))
     const targets = state.roster.filter(c => !c.out && c !== actor)
     $('target').replaceChildren(...targets.map(c => new Option(c.name,c.id)), new Option(actor.name + ' (self)',actor.id))
+    const prepared = choices.findIndex(c => (c.id || c.name) === actor.preparedAction)
+    if (prepared >= 0) $('action').selectedIndex = prepared
     $('customAction').value = ''
     $('customBonus').value = 0
     updateAction()

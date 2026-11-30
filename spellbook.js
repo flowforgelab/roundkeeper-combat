@@ -39,17 +39,20 @@ $('spellForm').onsubmit = event => {
   const name = fields.name.value.trim()
   const effect = fields.effect.value.trim()
   if (!name || !effect) { $('spellStatus').textContent = 'Enter a spell name and effect.'; return }
-  const id = $('spellList').value || crypto.randomUUID()
+  const quick = $('attackMenu').open
+  const feedback = quick ? $('attackMessage') : $('spellStatus')
+  const id = (!quick && $('spellList').value) || crypto.randomUUID()
   if (spellbook.some(s => s.id !== id && s.name.toLowerCase() === name.toLowerCase())) {
-    $('spellStatus').textContent = 'Select the existing spell to edit it, or choose another name.'
+    feedback.textContent = 'Select the existing spell to edit it, or choose another name.'
     return
   }
   const spell = { id, name, effect, level:Number(fields.level.value), cap:fields.cap.value === '' ? null : Number(fields.cap.value) }
   const updated = [...spellbook.filter(s => s.id !== id), spell].sort((a,b) => a.name.localeCompare(b.name))
   try { localStorage.setItem(spellKey, JSON.stringify(updated)) }
-  catch { $('spellStatus').textContent = 'Browser storage unavailable. Your spell could not be saved.'; return }
+  catch { feedback.textContent = 'Browser storage unavailable. Your spell could not be saved.'; return }
   spellbook = updated
   listSpells(id)
+  if (quick) { usePlayerChoice(spellAction(spell)); return }
   renderTurn()
   $('spellStatus').textContent = name + ' saved.'
 }

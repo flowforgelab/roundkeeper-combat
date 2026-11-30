@@ -7,3 +7,4 @@
 .crowded .seat{max-width:100%;justify-self:center;transform:none}
 #spellForm{display:grid;grid-template-columns:minmax(0,2fr) minmax(70px,1fr)}#spellForm label{width:auto;margin:0}#spellForm label:nth-child(3){grid-column:1/-1}#spellForm button{justify-self:start}
 .action-spark{position:absolute;z-index:1;width:7px;height:7px;margin:-3.5px;border-radius:50%;opacity:0;pointer-events:none}
+.row summary button{margin-left:10px;padding:3px 12px}#attackMenu{width:min(35rem,94vw);max-height:85vh;overflow:auto;background:#fffdf6;color:inherit;border:1px solid #ada995;border-radius:10px;padding:22px}#attackMenu::backdrop{background:#14261eb3}#attackTitle{margin:0 70px 15px 0}#closeAttack{position:absolute;right:15px;top:15px}#attackOptions{width:100%;font:inherit;margin-top:8px}#attackPreview{max-height:8em;overflow:auto}#quickMaker{margin-top:15px}#quickFormSlot textarea{width:100%}

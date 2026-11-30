@@ -62,6 +62,9 @@ function render() {
     const updateStatus = () => { status.textContent = [c.hp === null ? '' : c.hp + ' HP', c.out ? 'Out' : '', current ? 'Current turn' : active && next?.id === c.id ? 'Up next' : '', c.note].filter(Boolean).join(' · ') }
     updateStatus()
     summary.append(status)
+    if (!c.creature && !ended && !c.out) {
+      button(summary, 'Attack', event => { event.preventDefault(); openAttack(c) })
+    }
     row.append(summary)
     const controls = document.createElement('div')
     controls.className = 'controls'
