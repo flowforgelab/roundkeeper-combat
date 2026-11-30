@@ -210,6 +210,7 @@ function drawSeats() {
     input.style.top = (50 + 41*Math.sin(angle))+'%'
     const combatant = occupied.get(i)
     input.value = combatant?.name ?? name
+    if (combatant && combatant.hp != null) input.value += ' · ' + combatant.hp + ' HP'
     input.readOnly = Boolean(combatant)
     input.classList.toggle('acting', Boolean(combatant && combatant.id === state.current && state.phase === 'active'))
     input.classList.toggle('out', Boolean(combatant?.out))
