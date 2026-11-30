@@ -52,9 +52,14 @@ const monsterTraitLabels = {magicType:'Magic type',weaknesses:'Weaknesses',resis
 function creatureCard(creature) {
   const card = document.createElement('div')
   const stats = document.createElement('p')
-  stats.textContent = [creature.kind, creature.source, 'AC ' + creature.ac, 'HP ' + creature.hp,
+  stats.textContent = [creature.kind, creature.source, 'AC ' + (creature.ac ?? '—'), 'HP ' + (creature.hp ?? '—'),
     creature.cr && 'CR ' + creature.cr].filter(Boolean).join(' · ')
   card.append(stats)
+  if (creature.book || creature.books) {
+    const source = document.createElement('small')
+    source.textContent = (creature.book || creature.books.join(', ')) + (creature.page ? ', p. ' + creature.page : '')
+    card.append(source)
+  }
   for (const [key,label] of Object.entries(monsterTraitLabels)) {
     if (!creature[key]) continue
     const line = document.createElement('p')
@@ -83,9 +88,9 @@ function searchLibrary() {
   const source = $('edition').value
   matches = [...homebrew, ...monsters].filter(m =>
     (source === 'All sources' || source === m.source) &&
-    (m.name + ' ' + m.kind).toLowerCase().includes(query)
+    (m.name + ' ' + m.kind + ' ' + (m.book || m.books?.join(' ') || '')).toLowerCase().includes(query)
   ).sort((a,b) => a.name.localeCompare(b.name) || b.source.localeCompare(a.source))
-  $('results').replaceChildren(...matches.map(m => new Option(m.name + ' · ' + m.source)))
+  $('results').replaceChildren(...matches.map(m => new Option(m.name + ' · ' + (m.book || m.source))))
   $('results').selectedIndex = matches.length ? 0 : -1
   $('matches').textContent = matches.length ? matches.length + ' matching entries' : 'No matches. Try another name or create a homebrew creature.'
   selectMonster()

@@ -30,10 +30,14 @@ function fillSpellForm() {
   renderCasters()
 }
 function listSpells(selected = '') {
-  $('spellList').replaceChildren(new Option('Create a new spell',''), ...spellbook.map(s => new Option(s.name,s.id)))
-  $('spellList').value = selected
+  if (selected) $('brewSearch').value = ''
+  const query = $('brewSearch').value.trim().toLowerCase()
+  const visible = spellbook.filter(s => s.name.toLowerCase().includes(query))
+  $('spellList').replaceChildren(new Option('Create a new spell',''), ...visible.map(s => new Option(s.name,s.id)))
+  $('spellList').value = selected || (query ? visible[0]?.id || '' : '')
   fillSpellForm()
 }
+$('brewSearch').oninput = () => listSpells()
 $('spellList').onchange = fillSpellForm
 $('spellForm').onsubmit = event => {
   event.preventDefault()
