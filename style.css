@@ -5,3 +5,4 @@
 .seat{font:inherit;line-height:1.25;resize:none;overflow:hidden;overflow-wrap:anywhere;border:1px solid #ada995;border-radius:5px;padding:7px 8px;color:inherit;transform:translate(var(--anchor,-50%),-50%);max-width:65%}
 #table.crowded{grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));align-items:center}
 .crowded .seat{max-width:100%;justify-self:center;transform:none}
+#spellForm{display:grid;grid-template-columns:minmax(0,2fr) minmax(70px,1fr)}#spellForm label{width:auto;margin:0}#spellForm label:nth-child(3){grid-column:1/-1}#spellForm button{justify-self:start}

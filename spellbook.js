@@ -1,0 +1,66 @@
+const spellKey = 'roundkeeper.spells.v1'
+let spellbook = []
+try { spellbook = JSON.parse(localStorage.getItem(spellKey)) || [] } catch {}
+
+function spellAction(spell) {
+  const level = spell.level ? 'Level ' + spell.level : 'Cantrip'
+  return { id:spell.id, name:spell.name, group:'Homebrew spells', cap:spell.cap, text:level + ' · ' + spell.effect }
+}
+function savedSpellAction(name) {
+  const spell = spellbook.find(item => item.name.toLowerCase() === name.toLowerCase())
+  return spell && spellAction(spell)
+}
+function renderCasters() {
+  const select = $('caster')
+  const previous = select.value
+  select.replaceChildren(...state.roster.map(c => new Option(c.name,c.id)))
+  if (state.roster.some(c => c.id === previous)) select.value = previous
+  $('teach').hidden = !$('spellList').value || !state.roster.length || state.phase === 'ended'
+}
+function fillSpellForm() {
+  const spell = spellbook.find(item => item.id === $('spellList').value)
+  const fields = $('spellForm').elements
+  fields.name.value = spell?.name || ''
+  fields.level.value = spell?.level || 0
+  fields.effect.value = spell?.effect || ''
+  fields.cap.value = spell?.cap ?? ''
+  $('spellStatus').textContent = ''
+  renderCasters()
+}
+function listSpells(selected = '') {
+  $('spellList').replaceChildren(new Option('Create a new spell',''), ...spellbook.map(s => new Option(s.name,s.id)))
+  $('spellList').value = selected
+  fillSpellForm()
+}
+$('spellList').onchange = fillSpellForm
+$('spellForm').onsubmit = event => {
+  event.preventDefault()
+  const fields = event.target.elements
+  const name = fields.name.value.trim()
+  const effect = fields.effect.value.trim()
+  if (!name || !effect) { $('spellStatus').textContent = 'Enter a spell name and effect.'; return }
+  const id = $('spellList').value || crypto.randomUUID()
+  if (spellbook.some(s => s.id !== id && s.name.toLowerCase() === name.toLowerCase())) {
+    $('spellStatus').textContent = 'Select the existing spell to edit it, or choose another name.'
+    return
+  }
+  const spell = { id, name, effect, level:Number(fields.level.value), cap:fields.cap.value === '' ? null : Number(fields.cap.value) }
+  const updated = [...spellbook.filter(s => s.id !== id), spell].sort((a,b) => a.name.localeCompare(b.name))
+  try { localStorage.setItem(spellKey, JSON.stringify(updated)) }
+  catch { $('spellStatus').textContent = 'Browser storage unavailable. Your spell could not be saved.'; return }
+  spellbook = updated
+  listSpells(id)
+  renderTurn()
+  $('spellStatus').textContent = name + ' saved.'
+}
+$('teach').onsubmit = event => {
+  event.preventDefault()
+  const actor = state.roster.find(c => c.id === $('caster').value)
+  const spell = spellbook.find(s => s.id === $('spellList').value)
+  if (!actor || !spell || state.phase === 'ended') return
+  actor.spellIds ??= []
+  if (!actor.spellIds.includes(spell.id)) actor.spellIds.push(spell.id)
+  refresh()
+  $('spellStatus').textContent = actor.name + ' can cast ' + spell.name + '.'
+}
+listSpells()

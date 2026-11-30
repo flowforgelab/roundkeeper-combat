@@ -17,7 +17,7 @@ function actionsFor(creature) {
   if (creature?.source === '2024') actions.push(...(monsterSpells[creature.name] || []))
   if (creature?.source === 'Homebrew') {
     for (const name of (creature.spells || '').split('\n').map(line => line.trim()).filter(Boolean)) {
-      actions.push({ name, group:'Spells', text:name })
+      actions.push(savedSpellAction(name) || { name, group:'Spells', text:name })
     }
   }
   return actions
@@ -50,7 +50,7 @@ function listedMaximum(text, outcome) {
 }
 function updateDamageLimit() {
   const choice = choices[$('action').selectedIndex]
-  const max = listedMaximum(choice?.text || '', $('outcome').value)
+  const max = $('outcome').value === 'Miss' ? 0 : choice?.cap ?? listedMaximum(choice?.text || '', $('outcome').value)
   $('limitField').hidden = max !== null
   const cap = max ?? Number($('limit').value)
   $('damage').max = String(cap)
@@ -69,6 +69,10 @@ function renderTurn() {
   if (active) {
     $('turnActor').textContent = actor.name + '’s action'
     choices = actionsFor(actor.creature)
+    for (const id of actor.spellIds || []) {
+      const spell = spellbook.find(item => item.id === id)
+      if (spell && !choices.some(choice => choice.id === id)) choices.push(spellAction(spell))
+    }
     const groups = new Map()
     for (const choice of choices) {
       if (!groups.has(choice.group)) {
@@ -115,7 +119,7 @@ $('play').onsubmit = event => {
   const damage = outcome === 'Miss' ? 0 : Number($('damage').value)
   updateDamageLimit()
   if (!$('play').reportValidity() || !Number.isSafeInteger(damage) || damage > Number($('damage').max)) return
-  const isSpell = ['Spells','Reaction spells'].includes(choices[$('action').selectedIndex]?.group)
+  const isSpell = ['Spells','Reaction spells','Homebrew spells'].includes(choices[$('action').selectedIndex]?.group)
   let entry = 'Round ' + state.round + ' · ' + actor.name + (isSpell ? ' casts ' : ' uses ') + action + ' against ' + target.name + '.'
   if (lastRoll) entry += ' ' + lastRoll + '.'
   if (outcome !== 'Used') entry += ' ' + outcome + '.'

@@ -47,6 +47,7 @@ function render() {
   $('add').hidden = ended
   $('deploy').hidden = ended
   drawSeats()
+  renderCasters()
   renderTurn()
   $('rows').replaceChildren()
   state.roster.forEach((c,i) => {
