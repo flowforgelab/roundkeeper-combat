@@ -31,7 +31,34 @@ function updateAction() {
   $('damage').value = ''
   $('outcome').value = 'Used'
   lastRoll = ''
+  $('limit').value = ''
+  updateDamageLimit()
 }
+function listedMaximum(text, outcome) {
+  if (outcome === 'Miss') return 0
+  const hit = text.match(/\b(Hit|Failure):\s*([^.]+)/i)
+  if (!hit) return null
+  const damageParts = [...hit[2].matchAll(/(\d+)\s*(?:\((\d+)d(\d+)(?:\s*([+-])\s*(\d+))?\))?\s+[a-z]+ damage/gi)]
+  if (!damageParts.length || /\bor\b/i.test(hit[2])) return null
+  const critical = outcome === 'Critical hit' && hit[1].toLowerCase() === 'hit'
+  const total = damageParts.reduce((sum,[,fixed,count,sides,sign,bonus]) => {
+    if (!count) return sum + Number(fixed)
+    return sum + Number(count)*Number(sides)*(critical ? 2 : 1) + (sign === '-' ? -1 : 1)*Number(bonus || 0)
+  }, 0)
+  if (outcome === 'Save succeeded') return /Success: Half damage/i.test(text) ? Math.floor(total/2) : null
+  return Math.max(0,total)
+}
+function updateDamageLimit() {
+  const choice = choices[$('action').selectedIndex]
+  const max = listedMaximum(choice?.text || '', $('outcome').value)
+  $('limitField').hidden = max !== null
+  const cap = max ?? Number($('limit').value)
+  $('damage').max = String(cap)
+  $('damageLabel').textContent = 'Damage (max ' + cap + ')'
+  if (cap === 0 && max === 0) $('damage').value = '0'
+}
+$('limit').oninput = updateDamageLimit
+$('outcome').onchange = updateDamageLimit
 function attackBonus() {
   return choices[$('action').selectedIndex]?.text.match(/Attack Roll:\s*([+-]\d+)/i)
 }
@@ -75,6 +102,7 @@ $('attackRoll').onclick = () => {
   lastRoll = 'Attack ' + die + ' + ' + bonus + ' = ' + (die + bonus)
   if (ac != null) lastRoll += ' vs AC ' + ac
   $('outcome').value = die === 20 ? 'Critical hit' : die === 1 ? 'Miss' : ac == null ? 'Used' : die + bonus >= ac ? 'Hit' : 'Miss'
+  updateDamageLimit()
   $('rules').textContent = choices[$('action').selectedIndex].text + ' • ' + lastRoll
 }
 $('play').onsubmit = event => {
@@ -85,6 +113,8 @@ $('play').onsubmit = event => {
   if (!action || !actor || actor.out || !target || target.out || state.phase !== 'active') return
   const outcome = $('outcome').value
   const damage = outcome === 'Miss' ? 0 : Number($('damage').value)
+  updateDamageLimit()
+  if (!$('play').reportValidity() || !Number.isSafeInteger(damage) || damage > Number($('damage').max)) return
   const isSpell = ['Spells','Reaction spells'].includes(choices[$('action').selectedIndex]?.group)
   let entry = 'Round ' + state.round + ' · ' + actor.name + (isSpell ? ' casts ' : ' uses ') + action + ' against ' + target.name + '.'
   if (lastRoll) entry += ' ' + lastRoll + '.'

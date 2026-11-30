@@ -127,7 +127,7 @@ function suggestions() {
   $('remove').disabled = state.seats.length <= 1 || !state.seats.some((name,i) => !name && !state.roster.some(c => c.seat === i))
 }
 function drawSeats() {
-  $('table').querySelectorAll('input').forEach(el => el.remove())
+  $('table').querySelectorAll('.seat').forEach(el => el.remove())
   const occupied = new Map()
   const roster = [...state.roster].sort((a,b) => (a.seat ?? Infinity) - (b.seat ?? Infinity))
   for (const c of roster) {
@@ -146,11 +146,14 @@ function drawSeats() {
   $('table').classList.toggle('crowded', count > 10)
   Array.from({length:count}, (_,i) => state.seats[i] || '').forEach((name,i) => {
     const angle = i * 2*Math.PI/count - Math.PI/2
-    const input = document.createElement('input')
+    const input = document.createElement('textarea')
+    input.rows = 1
     input.className = 'seat'
     input.placeholder = 'Seat ' + (i+1)
     input.setAttribute('aria-label',input.placeholder + ' name')
-    input.style.left = (50 + 37*Math.cos(angle))+'%'
+    const x = 50 + 48*Math.cos(angle)
+    input.style.left = x+'%'
+    input.style.setProperty('--anchor', -x+'%')
     input.style.top = (50 + 41*Math.sin(angle))+'%'
     const combatant = occupied.get(i)
     input.value = combatant?.name ?? name
@@ -158,13 +161,39 @@ function drawSeats() {
     input.classList.toggle('acting', Boolean(combatant && combatant.id === state.current && state.phase === 'active'))
     input.classList.toggle('out', Boolean(combatant?.out))
     input.title = input.value
-    input.oninput = () => { state.seats[i]=input.value; suggestions(); save() }
+    input.oninput = () => { state.seats[i]=input.value; fitSeats(); suggestions(); save() }
     $('table').append(input)
   })
+  fitSeats()
   $('seat').disabled = false
   suggestions()
   $('remove').disabled = !state.seats.some((name,i) => !name && !occupied.has(i)) || state.seats.length <= 1
 }
-$('seat').onclick = () => { while (state.seats.length < $('table').querySelectorAll('input').length) state.seats.push(''); state.seats.push(''); drawSeats(); save(); $('table').lastChild.focus() }
+$('seat').onclick = () => { while (state.seats.length < $('table').querySelectorAll('.seat').length) state.seats.push(''); state.seats.push(''); drawSeats(); save(); $('table').lastChild.focus() }
 $('remove').onclick = () => { const i = state.seats.findLastIndex((name,i) => !name && !state.roster.some(c => c.seat === i)); if (i < 0) return; state.seats.splice(i,1); state.roster.forEach(c => { if (c.seat > i) c.seat-- }); drawSeats(); save() }
 drawSeats()
+
+function fitSeats() {
+  const table = $('table')
+  const seats = [...table.querySelectorAll('.seat')]
+  table.classList.toggle('crowded', seats.length > 10)
+  for (const seat of seats) {
+    seat.style.width = Math.max(8, Math.min(24, seat.value.length + 3)) + 'ch'
+  }
+  function fitHeight() {
+    for (const seat of seats) {
+      seat.style.height = 'auto'
+      seat.style.height = (seat.scrollHeight + 2) + 'px'
+    }
+  }
+  fitHeight()
+  const bounds = table.getBoundingClientRect()
+  const boxes = seats.map(s => s.getBoundingClientRect())
+  const overlaps = boxes.some((a,i) => a.left < bounds.left || a.right > bounds.right ||
+    boxes.slice(i+1).some(b => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom))
+  if (overlaps) {
+    table.classList.add('crowded')
+    fitHeight()
+  }
+}
+window.addEventListener('resize', fitSeats)

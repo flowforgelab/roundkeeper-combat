@@ -18,7 +18,7 @@
 <form id="play"><label>Attack, action or spell<select id="action"></select></label><label>Target<select id="target"></select></label>
 <label id="customLabel">Action name<input id="customAction" maxlength="100"></label>
 <p id="rules"></p><button id="attackRoll" type="button">Roll attack</button><label>Outcome<select id="outcome"><option>Used</option><option>Hit</option><option>Critical hit</option><option>Miss</option><option>Save succeeded</option><option>Save failed</option></select></label>
-<label>Final damage<input type="number" id="damage" min="0" placeholder="0"></label><button class="primary">Resolve action</button></form></div>
+<label id="limitField" hidden>DM damage cap<input id="limit" type="number" min="0" step="1" placeholder="0"></label><label><span id="damageLabel">Damage</span><input type="number" id="damage" min="0" placeholder="0"></label><button class="primary">Resolve action</button></form></div>
 <details id="combatLog" hidden open><summary>Combat log</summary><ol id="events" reversed></ol></details>
 <div id="rows"></div><button id="end"></button></section>
 <section><h2 class="title">Round table</h2><p>Combatants take a seat automatically. You can also enter a player’s name in an empty seat.</p><div id="table"><div class="center" aria-hidden="true">✧</div></div><button id="seat">Add seat</button> <button id="remove">Remove empty seat</button></section>
