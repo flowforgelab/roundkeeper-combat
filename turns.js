@@ -27,6 +27,7 @@ function updateAction() {
   $('rules').textContent = choice?.text || ''
   $('customLabel').hidden = Boolean(choice)
   $('customAction').required = !choice
+  $('customBonusLabel').hidden = Boolean(choice) || Boolean(state.roster.find(c => c.id === state.current)?.creature)
   $('attackRoll').hidden = !attackBonus()
   $('damage').value = ''
   $('outcome').value = 'Used'
@@ -60,6 +61,7 @@ function updateDamageLimit() {
 $('limit').oninput = updateDamageLimit
 $('outcome').onchange = updateDamageLimit
 function attackBonus() {
+  if (!$('customBonusLabel').hidden && $('customBonus').reportValidity()) return [null, Number($('customBonus').value)]
   return choices[$('action').selectedIndex]?.text.match(/Attack Roll:\s*([+-]\d+)/i)
 }
 function renderTurn() {
@@ -69,7 +71,7 @@ function renderTurn() {
   if (active) {
     $('turnActor').textContent = actor.name + '’s action' + (actionsAllowed(actor) > 1 ? ' · ' + ((state.used || 0) + 1) + ' of ' + actionsAllowed(actor) : '')
     $('extraAction').hidden = actor.creature?.source !== 'Homebrew'
-    choices = actionsFor(actor.creature)
+    choices = actor.creature ? actionsFor(actor.creature) : playerProfile(actor).attacks
     for (const id of actor.spellIds || []) {
       const spell = spellbook.find(item => item.id === id)
       if (spell && !choices.some(choice => choice.id === id)) choices.push(spellAction(spell))
@@ -89,6 +91,7 @@ function renderTurn() {
     const targets = state.roster.filter(c => !c.out && c !== actor)
     $('target').replaceChildren(...targets.map(c => new Option(c.name,c.id)), new Option(actor.name + ' (self)',actor.id))
     $('customAction').value = ''
+    $('customBonus').value = 0
     updateAction()
   }
   $('combatLog').hidden = !state.events?.length
@@ -103,7 +106,8 @@ $('target').onchange = updateAction
 $('attackRoll').onclick = () => {
   const bonus = Number(attackBonus()[1])
   const die = 1 + Math.floor(Math.random()*20)
-  const ac = state.roster.find(c => c.id === $('target').value)?.creature?.ac
+  const target = state.roster.find(c => c.id === $('target').value)
+  const ac = target.creature ? target.creature.ac : playerProfile(target).ac
   lastRoll = 'Attack ' + die + ' + ' + bonus + ' = ' + (die + bonus)
   if (ac != null) lastRoll += ' vs AC ' + ac
   $('outcome').value = die === 20 ? 'Critical hit' : die === 1 ? 'Miss' : ac == null ? 'Used' : die + bonus >= ac ? 'Hit' : 'Miss'
@@ -163,6 +167,10 @@ $('play').onsubmit = event => {
   const damage = outcome === 'Miss' ? 0 : Number($('damage').value)
   updateDamageLimit()
   if (!$('play').reportValidity() || !Number.isSafeInteger(damage) || damage > Number($('damage').max)) return
+  if (!actor.creature && !choices[$('action').selectedIndex]) {
+    const cap = $('limit').value === '' ? null : Number($('limit').value)
+    if (!rememberAttack(actor, action, Number($('customBonus').value), cap)) return
+  }
   const isSpell = ['Spells','Reaction spells','Homebrew spells'].includes(choices[$('action').selectedIndex]?.group)
   let entry = 'Round ' + state.round + ' · ' + actor.name + (isSpell ? ' casts ' : ' uses ') + action + ' against ' + target.name + '.'
   if (lastRoll) entry += ' ' + lastRoll + '.'

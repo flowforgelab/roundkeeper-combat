@@ -87,6 +87,7 @@ function render() {
     })
     if (c.creature?.source === '2014') row.append(replacementPicker(c))
     if (c.creature) row.append(creatureCard(c.creature))
+    else row.append(playerCard(c))
     row.append(controls)
     $('rows').append(row)
   })
