@@ -89,7 +89,21 @@ function render() {
       state.roster.splice(i-1,0,state.roster.splice(i,1)[0]); refresh()
     })
     if (c.creature?.source === '2014') row.append(replacementPicker(c))
-    if (c.creature) row.append(creatureCard(c.creature))
+    if (c.creature) {
+      row.append(creatureCard(c.creature))
+      const traits = document.createElement('details')
+      const heading = document.createElement('summary')
+      heading.textContent = 'Edit monster traits'
+      traits.append(heading)
+      for (const [key,label] of Object.entries(monsterTraitLabels)) {
+        const input = field(traits,label,'text',c.creature[key] || '')
+        input.onchange = () => {
+          c.creature = { ...c.creature, [key]:input.value.trim() }
+          refresh()
+        }
+      }
+      row.append(traits)
+    }
     else row.append(playerCard(c))
     row.append(controls)
     $('rows').append(row)
@@ -102,14 +116,22 @@ function addCombatant(name, roll, creature = null) {
     name += '-' + number
   }
   state.roster.push({ id: crypto.randomUUID(), name, roll, hp: creature?.hp ?? null, note: '', out: false, creature })
+  const added = state.roster[state.roster.length-1]
   state.roster.sort((a,b) => b.roll-a.roll)
+  return added
 }
 function refresh() { save(); render() }
 $('add').onsubmit = e => {
   e.preventDefault()
   const name = $('nameField').value.trim()
   if (!name) return
-  addCombatant(name, Number($('roll').value))
+  const profile = playerProfile({name})
+  if ($('startAC').value !== '') profile.ac = Number($('startAC').value)
+  if ($('startHP').value !== '') profile.startHP = Number($('startHP').value)
+  if (!storePlayer({name}, profile)) return
+  const player = addCombatant(name, Number($('roll').value))
+  player.hp = profile.startHP ?? null
+  player.maxHP = player.hp
   e.target.reset(); refresh(); $('nameField').focus()
 }
 function turnSnapshot() {
@@ -142,6 +164,8 @@ $('undo').onclick = () => {
   if (previous.resolved) {
     state.events.pop()
     const target = state.roster.find(c => c.id === previous.target)
+    const healed = state.roster.find(c => c.id === previous.healed)
+    if (healed && healed.hp !== null) healed.hp -= previous.hpGained
     if (target && target.hp !== null) target.hp += previous.hpLost
   }
   refresh()

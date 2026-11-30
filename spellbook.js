@@ -4,7 +4,7 @@ try { spellbook = JSON.parse(localStorage.getItem(spellKey)) || [] } catch {}
 
 function spellAction(spell) {
   const level = spell.level ? 'Level ' + spell.level : 'Cantrip'
-  return { id:spell.id, name:spell.name, group:'Homebrew spells', cap:spell.cap, text:level + ' · ' + spell.effect }
+  return { id:spell.id, name:spell.name, group:'Homebrew spells', mode:spell.mode, magicType:spell.magicType, cap:spell.cap, text:level + ' · ' + spell.effect }
 }
 function savedSpellAction(name) {
   const spell = spellbook.find(item => item.name.toLowerCase() === name.toLowerCase())
@@ -22,6 +22,8 @@ function fillSpellForm() {
   const fields = $('spellForm').elements
   fields.name.value = spell?.name || ''
   fields.level.value = spell?.level || 0
+  fields.magicType.value = spell?.magicType || ''
+  fields.mode.value = spell?.mode || 'damage'
   fields.effect.value = spell?.effect || ''
   fields.cap.value = spell?.cap ?? ''
   $('spellStatus').textContent = ''
@@ -46,7 +48,7 @@ $('spellForm').onsubmit = event => {
     feedback.textContent = 'Select the existing spell to edit it, or choose another name.'
     return
   }
-  const spell = { id, name, effect, level:Number(fields.level.value), cap:fields.cap.value === '' ? null : Number(fields.cap.value) }
+  const spell = { id, name, effect, magicType:fields.magicType.value.trim(), mode:fields.mode.value, level:Number(fields.level.value), cap:fields.cap.value === '' ? null : Number(fields.cap.value) }
   const updated = [...spellbook.filter(s => s.id !== id), spell].sort((a,b) => a.name.localeCompare(b.name))
   try { localStorage.setItem(spellKey, JSON.stringify(updated)) }
   catch { feedback.textContent = 'Browser storage unavailable. Your spell could not be saved.'; return }

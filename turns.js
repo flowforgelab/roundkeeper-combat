@@ -32,6 +32,9 @@ function updateAction() {
   $('damage').value = ''
   $('outcome').value = 'Used'
   lastRoll = ''
+  $('magicType').value = choice?.magicType || state.roster.find(c=>c.id===state.current)?.creature?.magicType || ''
+  $('effectMode').value = choice?.mode || 'damage'
+  $('healing').value = ''
   $('limit').value = ''
   updateDamageLimit()
 }
@@ -52,12 +55,19 @@ function listedMaximum(text, outcome) {
 function updateDamageLimit() {
   const choice = choices[$('action').selectedIndex]
   const max = $('outcome').value === 'Miss' ? 0 : choice?.cap ?? listedMaximum(choice?.text || '', $('outcome').value)
-  $('limitField').hidden = max !== null
+  const mode = $('effectMode').value
+  const healing = mode !== 'damage'
+  $('healing').disabled = $('healTo').disabled = !healing
+  $('healToLabel').hidden = $('healingLabel').hidden = !healing
+  $('targetLabel').hidden = $('target').disabled = mode === 'heal'
+  $('damage').parentElement.hidden = $('damage').disabled = mode === 'heal'
+  $('limitField').hidden = $('limit').disabled = max !== null || mode === 'heal'
   const cap = max ?? Number($('limit').value)
   $('damage').max = String(cap)
   $('damageLabel').textContent = 'Damage (max ' + cap + ')'
   if (cap === 0 && max === 0) $('damage').value = '0'
 }
+$('effectMode').onchange = updateDamageLimit
 $('limit').oninput = updateDamageLimit
 $('outcome').onchange = updateDamageLimit
 function attackBonus() {
@@ -99,6 +109,7 @@ function renderTurn() {
     $('target').replaceChildren(...targets.map(c => new Option(c.name,c.id)), new Option(actor.name + ' (self)',actor.id))
     const prepared = choices.findIndex(c => (c.id || c.name) === actor.preparedAction)
     if (prepared >= 0) $('action').selectedIndex = prepared
+    $('healTo').replaceChildren(...[actor,...state.roster.filter(c=>c!==actor)].map(c=>new Option(c.name,c.id)))
     $('customAction').value = ''
     $('customBonus').value = 0
     updateAction()
@@ -169,19 +180,24 @@ function animateAction(actor, target, isSpell, outcome) {
 $('play').onsubmit = event => {
   event.preventDefault()
   const actor = state.roster.find(c => c.id === state.current)
-  const target = state.roster.find(c => c.id === $('target').value)
+  const mode = $('effectMode').value
+  const healed = state.roster.find(c => c.id === $('healTo').value)
+  const target = mode === 'heal' ? healed : state.roster.find(c => c.id === $('target').value)
+  const healing = mode === 'damage' ? 0 : Number($('healing').value)
+  if (!Number.isSafeInteger(healing) || healing < 0 || (mode !== 'damage' && !healed)) return
   const action = choices[$('action').selectedIndex]?.name || $('customAction').value.trim()
-  if (!action || !actor || actor.out || !target || target.out || state.phase !== 'active') return
+  if (!action || !actor || actor.out || !target || (target.out && mode !== 'heal') || state.phase !== 'active') return
   const outcome = $('outcome').value
-  const damage = outcome === 'Miss' ? 0 : Number($('damage').value)
+  const damage = outcome === 'Miss' || mode === 'heal' ? 0 : Number($('damage').value)
   updateDamageLimit()
   if (!$('play').reportValidity() || !Number.isSafeInteger(damage) || damage > Number($('damage').max)) return
   if (!actor.creature && !choices[$('action').selectedIndex]) {
     const cap = $('limit').value === '' ? null : Number($('limit').value)
-    if (!rememberAttack(actor, action, Number($('customBonus').value), cap)) return
+    if (!rememberAttack(actor, action, Number($('customBonus').value), cap, mode, $('magicType').value.trim())) return
   }
   const isSpell = ['Spells','Reaction spells','Homebrew spells'].includes(choices[$('action').selectedIndex]?.group)
-  let entry = 'Round ' + state.round + ' · ' + actor.name + (isSpell ? ' casts ' : ' uses ') + action + ' against ' + target.name + '.'
+  let entry = 'Round ' + state.round + ' · ' + actor.name + (isSpell ? ' casts ' : ' uses ') + action + (mode === 'heal' ? ' on ' : ' against ') + target.name + '.'
+  if ($('magicType').value.trim()) entry += ' Magic: ' + $('magicType').value.trim() + '.'
   if (lastRoll) entry += ' ' + lastRoll + '.'
   if (outcome !== 'Used') entry += ' ' + outcome + '.'
   const beforeHP = target.hp
@@ -192,9 +208,20 @@ $('play').onsubmit = event => {
       entry += ' ' + target.hp + ' HP left.'
     }
   }
+  const hpLost = beforeHP - target.hp
+  let hpGained = 0
+  if (healing) {
+    if (healed.hp === null) entry += ' ' + healed.name + ' receives ' + healing + ' healing (HP untracked).'
+    else {
+      const maxHP = healed.maxHP ?? healed.creature?.hp ?? Infinity
+      hpGained = Math.max(0, Math.min(healing, maxHP - healed.hp))
+      healed.hp += hpGained
+      entry += ' ' + healed.name + ' regains ' + hpGained + ' HP (' + healed.hp + ' HP).'
+    }
+  }
   state.events ??= []
   state.events.push(entry)
-  state.history.push({ ...turnSnapshot(), resolved:true, target:target.id, hpLost:beforeHP - target.hp })
+  state.history.push({ ...turnSnapshot(), resolved:true, target:target.id, hpLost, healed:healed?.id, hpGained })
   state.used = (state.used || 0) + 1
   if (state.used >= actionsAllowed(actor)) advanceTurn()
   refresh()

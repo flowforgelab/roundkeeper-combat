@@ -48,12 +48,19 @@ function replacementPicker(combatant) {
   })
   return box
 }
+const monsterTraitLabels = {magicType:'Magic type',weaknesses:'Weaknesses',resistances:'Resistances',immunities:'Immunities',otherStats:'Other stats'}
 function creatureCard(creature) {
   const card = document.createElement('div')
   const stats = document.createElement('p')
   stats.textContent = [creature.kind, creature.source, 'AC ' + creature.ac, 'HP ' + creature.hp,
     creature.cr && 'CR ' + creature.cr].filter(Boolean).join(' · ')
   card.append(stats)
+  for (const [key,label] of Object.entries(monsterTraitLabels)) {
+    if (!creature[key]) continue
+    const line = document.createElement('p')
+    line.textContent = label + ': ' + creature[key]
+    card.append(line)
+  }
   if (creature.details) {
     const details = document.createElement('details')
     const summary = document.createElement('summary')

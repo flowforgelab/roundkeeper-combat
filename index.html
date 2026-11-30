@@ -3,7 +3,7 @@
 <title>Roundkeeper · DM combat sheet</title><link rel="stylesheet" href="style.css">
 <header><span class="crest" aria-hidden="true">✦</span> Roundkeeper</header>
 <main><section><h1>Combat sheet</h1><div class="toolbar"><strong id="round"></strong><button id="advance" class="primary"></button><button id="undo">Undo</button></div>
-<h2>Initiative order</h2><form id="add"><label>Player name<input id="nameField" required maxlength="80" placeholder="Name" list="players"></label><datalist id="players"></datalist><label>Initiative<input id="roll" type="number" required placeholder="Roll"></label><button>Add</button></form>
+<h2>Initiative order</h2><form id="add"><label>Player name<input id="nameField" required maxlength="80" placeholder="Name" list="players"></label><datalist id="players"></datalist><label>Initiative<input id="roll" type="number" required placeholder="Roll"></label><label>AC<input id="startAC" type="number" min="0"></label><label>Starting HP<input id="startHP" type="number" min="0"></label><button>Add</button></form>
 <details class="library" id="library"><summary>Monster library &amp; homebrew</summary>
 <label>Search monsters<input id="query" type="search" placeholder="Try goblin or dragon"></label>
 <label>Source<select id="edition"><option>All sources</option><option>2024</option><option>Homebrew</option></select></label>
@@ -12,13 +12,13 @@
 <details id="maker"><summary>Create a homebrew creature</summary><form id="brew">
 <label>Creature name<input name="name" required maxlength="80"></label><label>Creature type<input name="kind" placeholder="e.g. Fey"></label>
 <label>Hit points<input name="hp" type="number" min="1" required></label><label>Armor class<input name="ac" type="number" min="0" required></label>
-<label>Challenge rating<input name="cr" placeholder="e.g. 1/2"></label><label>Spells (one per line)<textarea name="spells" rows="2" placeholder="Fireball or a saved homebrew spell"></textarea></label><label>Traits and actions<textarea name="details" rows="4"></textarea></label>
+<label>Magic type<input name="magicType" placeholder="e.g. Evocation"></label><label>Weaknesses<input name="weaknesses" placeholder="e.g. Fire"></label><label>Resistances<input name="resistances"></label><label>Immunities<input name="immunities"></label><label>Other stats<input name="otherStats" placeholder="e.g. Fly 60 ft."></label><label>Challenge rating<input name="cr" placeholder="e.g. 1/2"></label><label>Spells (one per line)<textarea name="spells" rows="2" placeholder="Fireball or a saved homebrew spell"></textarea></label><label>Traits and actions<textarea name="details" rows="4"></textarea></label>
 <label>Actions per turn<input name="actionsPerTurn" type="number" min="1" value="1" required></label><button type="button" id="moreActions">+1 action per turn</button><button>Save creature</button></form></details><small>Adapted from Wizards of the Coast LLC’s <a href="https://www.dndbeyond.com/srd">System Reference Document 5.2.1</a> under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Monster data via <a href="https://github.com/5e-bits/5e-database">5e Database</a>.</small></details>
 <details class="library" id="spellbook"><summary>Homebrew spells</summary>
 <label>Spell library<select id="spellList"></select></label>
 <form id="spellForm"><label>Spell name<input name="name" required maxlength="100"></label>
 <label>Level<input name="level" type="number" min="0" max="9" value="0" required></label>
-<label>Effect<textarea name="effect" rows="3" required></textarea></label>
+<label>Magic type<input name="magicType" placeholder="e.g. Evocation"></label><label>Action effect<select name="mode"><option value="damage">Deal damage</option><option value="heal">Heal</option><option value="both">Damage and heal</option></select></label><label>Effect<textarea name="effect" rows="3" required></textarea></label>
 <label>Damage cap (optional)<input name="cap" type="number" min="0" step="1"></label><button>Save spell</button></form>
 <form id="teach"><label>Combatant<select id="caster"></select></label><button>Give selected spell</button></form>
 <p id="spellStatus" role="status"></p></details>
@@ -29,10 +29,10 @@
 <button id="useChoice" class="primary">Use selected action</button>
 <details id="quickMaker"><summary>Create a homebrew spell</summary><div id="quickFormSlot"></div></details><p id="attackMessage" role="status"></p></dialog>
 <div id="turnPanel" hidden><h2 id="turnActor"></h2>
-<button type="button" id="extraAction" hidden>+1 action this turn</button><form id="play"><label>Attack, action or spell<select id="action"></select></label><label>Target<select id="target"></select></label>
+<button type="button" id="extraAction" hidden>+1 action this turn</button><form id="play"><label>Attack, action or spell<select id="action"></select></label><label id="targetLabel">Target<select id="target"></select></label>
 <label id="customLabel">Action name<input id="customAction" maxlength="100"></label>
 <label id="customBonusLabel" hidden>Attack bonus<input id="customBonus" type="number" value="0"></label><p id="rules"></p><button id="attackRoll" type="button">Roll attack</button><label>Outcome<select id="outcome"><option>Used</option><option>Hit</option><option>Critical hit</option><option>Miss</option><option>Save succeeded</option><option>Save failed</option></select></label>
-<label id="limitField" hidden>DM damage cap<input id="limit" type="number" min="0" step="1" placeholder="0"></label><label><span id="damageLabel">Damage</span><input type="number" id="damage" min="0" placeholder="0"></label><button class="primary">Resolve action</button></form></div>
+<label>Action effect<select id="effectMode"><option value="damage">Deal damage</option><option value="heal">Heal</option><option value="both">Damage and heal</option></select></label><label>Magic type<input id="magicType" placeholder="Optional"></label><label id="healToLabel">Heal whom?<select id="healTo"></select></label><label id="healingLabel">Healing<input id="healing" type="number" min="0" placeholder="0"></label><label id="limitField" hidden>DM damage cap<input id="limit" type="number" min="0" step="1" placeholder="0"></label><label><span id="damageLabel">Damage</span><input type="number" id="damage" min="0" placeholder="0"></label><button class="primary">Resolve action</button></form></div>
 <details id="combatLog" hidden open><summary>Combat log</summary><ol id="events" reversed></ol></details>
 <div id="rows"></div><button id="end"></button></section>
 <section><h2 class="title">Round table</h2><p>Combatants take a seat automatically. You can also enter a player’s name in an empty seat.</p><div id="table"><div class="center" aria-hidden="true">✧</div></div><button id="seat">Add seat</button> <button id="remove">Remove empty seat</button></section>
