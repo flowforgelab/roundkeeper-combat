@@ -22,6 +22,45 @@ function actionsFor(creature) {
   }
   return actions
 }
+const damageTypes = 'acid bludgeoning cold fire force lightning necrotic piercing poison psychic radiant slashing thunder'.split(' ')
+$('damageTypes').replaceChildren(...damageTypes.map(type => new Option(type)))
+function configureDamageTypes(choice) {
+  const spell = choice?.group === 'Spells' || choice?.group === 'Reaction spells'
+  const text = (spell && playerSpells.find(s => s.name === choice.name)?.text) || choice?.text || ''
+  const hit = text.match(/\b(?:Hit|Failure):\s*([^.]+)/i)?.[1] || text
+  const types = [...new Set([...hit.toLowerCase().matchAll(/\b(\w+) damage\b/g)]
+    .map(match => match[1]).filter(type => damageTypes.includes(type)))]
+  const split = types.length > 1 && /\bplus\b/i.test(hit) && !/\bor\b/i.test(hit)
+  const magic = $('magicType').value.trim().toLowerCase()
+  $('damageType').value = choice?.damageType || (types.length === 1 || split ? types[0] : '') || (damageTypes.includes(magic) ? magic : '')
+  $('damageParts').replaceChildren()
+  if (split) for (const type of types.slice(1)) {
+    const amount = field($('damageParts'), 'Of total, ' + type + ' damage', 'number', '')
+    amount.dataset.type = type
+    amount.min = 0
+    amount.required = true
+  }
+}
+function applyDefense(amount, type, creature) {
+  const normalize = value => value.trim().toLowerCase().replace(/\s+damage$/, '')
+  const key = normalize(type)
+  const reference = creature?.source === '2024' && monsters.find(m => m.name === creature.name)
+  const has = trait => key && (creature?.[trait] ?? reference?.[trait] ?? '').split(/[,;\n]/).some(value => normalize(value) === key)
+  if (has('immunities')) return 0
+  const resisted = has('resistances') ? Math.floor(amount / 2) : amount
+  return has('weaknesses') ? resisted * 2 : resisted
+}
+function filterHealingTargets() {
+  const select = $('healTo')
+  const previous = select.value
+  const query = $('healSearch').value.trim().toLowerCase()
+  const matches = state.roster.filter(c => c.name.toLowerCase().includes(query))
+  select.replaceChildren(...matches.map(c => new Option(c.name,c.id)))
+  const preferred = matches.find(c => c.id === previous) || matches.find(c => c.id === state.current)
+  if (preferred) select.value = preferred.id
+  select.required = true
+}
+$('healSearch').oninput = filterHealingTargets
 function updateAction() {
   const choice = choices[$('action').selectedIndex]
   $('rules').textContent = choice?.text || ''
@@ -29,10 +68,12 @@ function updateAction() {
   $('customAction').required = !choice
   $('customBonusLabel').hidden = Boolean(choice) || Boolean(state.roster.find(c => c.id === state.current)?.creature)
   $('attackRoll').hidden = !attackBonus()
+  $('damage').setCustomValidity('')
   $('damage').value = ''
   $('outcome').value = 'Used'
   lastRoll = ''
   $('magicType').value = choice?.magicType || state.roster.find(c=>c.id===state.current)?.creature?.magicType || ''
+  configureDamageTypes(choice)
   $('effectMode').value = choice?.mode || 'damage'
   $('healing').value = ''
   $('limit').value = ''
@@ -56,8 +97,12 @@ function updateDamageLimit() {
   const choice = choices[$('action').selectedIndex]
   const max = $('outcome').value === 'Miss' ? 0 : choice?.cap ?? listedMaximum(choice?.text || '', $('outcome').value)
   const mode = $('effectMode').value
+  $('damage').setCustomValidity('')
   const healing = mode !== 'damage'
   $('healing').disabled = $('healTo').disabled = !healing
+  $('damageTypeLabel').hidden = $('damageParts').hidden = mode === 'heal'
+  for (const part of $('damageParts').querySelectorAll('input')) part.disabled = mode === 'heal' || !Number($('damage').value) || $('outcome').value === 'Miss'
+  $('healSearchLabel').hidden = !healing
   $('healToLabel').hidden = $('healingLabel').hidden = !healing
   $('targetLabel').hidden = $('target').disabled = mode === 'heal'
   $('damage').parentElement.hidden = $('damage').disabled = mode === 'heal'
@@ -68,6 +113,8 @@ function updateDamageLimit() {
   if (cap === 0 && max === 0) $('damage').value = '0'
 }
 $('effectMode').onchange = updateDamageLimit
+$('damage').oninput = () => { $('damage').setCustomValidity(''); updateDamageLimit() }
+$('damageParts').oninput = () => $('damage').setCustomValidity('')
 $('limit').oninput = updateDamageLimit
 $('outcome').onchange = updateDamageLimit
 function attackBonus() {
@@ -109,7 +156,9 @@ function renderTurn() {
     $('target').replaceChildren(...targets.map(c => new Option(c.name,c.id)), new Option(actor.name + ' (self)',actor.id))
     const prepared = choices.findIndex(c => (c.id || c.name) === actor.preparedAction)
     if (prepared >= 0) $('action').selectedIndex = prepared
-    $('healTo').replaceChildren(...[actor,...state.roster.filter(c=>c!==actor)].map(c=>new Option(c.name,c.id)))
+    $('healSearch').value = ''
+    $('healTo').replaceChildren()
+    filterHealingTargets()
     $('customAction').value = ''
     $('customBonus').value = 0
     updateAction()
@@ -122,7 +171,12 @@ function renderTurn() {
   }))
 }
 $('action').onchange = updateAction
-$('target').onchange = updateAction
+$('target').onchange = () => {
+  lastRoll = ''
+  $('outcome').value = 'Used'
+  $('rules').textContent = choices[$('action').selectedIndex]?.text || ''
+  updateDamageLimit()
+}
 $('attackRoll').onclick = () => {
   const bonus = Number(attackBonus()[1])
   const die = 1 + Math.floor(Math.random()*20)
@@ -191,9 +245,18 @@ $('play').onsubmit = event => {
   const damage = outcome === 'Miss' || mode === 'heal' ? 0 : Number($('damage').value)
   updateDamageLimit()
   if (!$('play').reportValidity() || !Number.isSafeInteger(damage) || damage > Number($('damage').max)) return
+  const parts = [...$('damageParts').querySelectorAll('input:not(:disabled)')].map(input => ({type:input.dataset.type, amount:Number(input.value)}))
+  const remaining = damage - parts.reduce((sum,part) => sum + part.amount, 0)
+  if (remaining < 0) {
+    $('damage').setCustomValidity('Damage portions cannot exceed the total damage.')
+    $('damage').reportValidity()
+    return
+  }
+  const type = $('damageType').value.trim() || $('magicType').value.trim()
+  parts.unshift({type, amount:remaining})
   if (!actor.creature && !choices[$('action').selectedIndex]) {
     const cap = $('limit').value === '' ? null : Number($('limit').value)
-    if (!rememberAttack(actor, action, Number($('customBonus').value), cap, mode, $('magicType').value.trim())) return
+    if (!rememberAttack(actor, action, Number($('customBonus').value), cap, mode, $('magicType').value.trim(), type)) return
   }
   const isSpell = ['Spells','Reaction spells','Homebrew spells'].includes(choices[$('action').selectedIndex]?.group)
   let entry = 'Round ' + state.round + ' · ' + actor.name + (isSpell ? ' casts ' : ' uses ') + action + (mode === 'heal' ? ' on ' : ' against ') + target.name + '.'
@@ -202,9 +265,15 @@ $('play').onsubmit = event => {
   if (outcome !== 'Used') entry += ' ' + outcome + '.'
   const beforeHP = target.hp
   if (damage) {
-    entry += ' ' + damage + ' damage.'
+    let applied = 0
+    for (const part of parts.filter(part => part.amount > 0)) {
+      const adjusted = applyDefense(part.amount, part.type, target.creature)
+      applied += adjusted
+      entry += ' ' + part.amount + (part.type ? ' ' + part.type : '') + ' damage' +
+        (adjusted !== part.amount ? ' → ' + adjusted + ' after defenses.' : '.')
+    }
     if (target.hp !== null) {
-      target.hp = Math.max(0,target.hp - damage)
+      target.hp = Math.max(0,target.hp - applied)
       entry += ' ' + target.hp + ' HP left.'
     }
   }

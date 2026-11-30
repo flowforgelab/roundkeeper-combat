@@ -17,11 +17,11 @@ function storePlayer(actor, profile) {
     return false
   }
 }
-function rememberAttack(actor, name, bonus, cap, mode, magicType) {
+function rememberAttack(actor, name, bonus, cap, mode, magicType, damageType) {
   const profile = playerProfile(actor)
   const text = name + '. Attack Roll: ' + (bonus >= 0 ? '+' : '') + bonus +
     (cap === null ? '' : '. Damage cap: ' + cap)
-  const attack = { name, group:'Attacks', text, cap, mode, magicType }
+  const attack = { name, group:'Attacks', text, cap, mode, magicType, damageType }
   const index = profile.attacks.findIndex(a => a.name.toLowerCase() === name.toLowerCase())
   if (index < 0) profile.attacks.push(attack)
   else profile.attacks[index] = attack
