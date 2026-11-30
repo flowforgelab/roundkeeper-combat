@@ -1,0 +1,141 @@
+const $ = id => document.getElementById(id)
+const key = 'roundkeeper.v1'
+function fresh(seats = Array(6).fill('')) {
+  return { seats, roster: [], phase: 'setup', round: 1, current: null, history: [] }
+}
+let state = fresh()
+try { state = JSON.parse(localStorage.getItem(key)) || state } catch {}
+function save() {
+  try { localStorage.setItem(key, JSON.stringify(state)) }
+  catch { $('notice').textContent = 'Browser storage unavailable. Keep this tab open to retain your fight.' }
+}
+function nextTurn() {
+  const { roster, current } = state
+  const index = roster.findIndex(c => c.id === current)
+  for (let step = 1; step <= roster.length; step++) {
+    const pos = (index + step) % roster.length
+    if (!roster[pos].out) return { id: roster[pos].id, wraps: pos <= index }
+  }
+}
+function button(parent, title, action) {
+  const node = document.createElement('button')
+  node.textContent = title
+  node.onclick = action
+  parent.append(node)
+}
+function field(parent, title, type, value) {
+  const label = document.createElement('label')
+  label.textContent = title
+  const input = document.createElement('input')
+  input.type = type
+  input.value = value
+  label.append(input)
+  parent.append(label)
+  return input
+}
+function render() {
+  const open = new Set([...$('rows').querySelectorAll('details[open]')].map(el => el.id))
+  const active = state.phase === 'active'
+  const ended = state.phase === 'ended'
+  const next = nextTurn()
+  $('round').textContent = ended ? 'Combat ended' : 'Round ' + state.round
+  $('advance').textContent = active ? 'Next turn' : 'Start combat'
+  $('advance').disabled = ended || !next
+  $('undo').disabled = !active || !state.history.length
+  $('end').hidden = state.phase === 'setup'
+  $('end').textContent = ended ? 'New combat' : 'End combat'
+  $('add').hidden = ended
+  $('deploy').hidden = ended
+  $('rows').replaceChildren()
+  state.roster.forEach((c,i) => {
+    const row = document.createElement('details')
+    row.id = c.id
+    row.open = open.has(c.id)
+    const current = active && c.id === state.current
+    row.className = 'row' + (current ? ' current' : '')
+    const summary = document.createElement('summary')
+    summary.textContent = c.roll + ' · ' + c.name
+    const status = document.createElement('small')
+    const updateStatus = () => { status.textContent = [c.hp === null ? '' : c.hp + ' HP', c.out ? 'Out' : '', current ? 'Current turn' : active && next?.id === c.id ? 'Up next' : '', c.note].filter(Boolean).join(' · ') }
+    updateStatus()
+    summary.append(status)
+    row.append(summary)
+    const controls = document.createElement('div')
+    controls.className = 'controls'
+    const hp = field(controls,'Current HP','number',c.hp ?? '')
+    hp.min = 0
+    hp.onchange = () => { c.hp = hp.value === '' ? null : Math.max(0,Number(hp.value)); refresh() }
+    if (c.hp !== null) {
+      const amount = field(controls,'Amount','number','')
+      amount.min = 1
+      for (const [title,sign] of [['Damage',-1],['Heal',1]]) button(controls,title,() => {
+        if (!amount.value || !amount.reportValidity()) return
+        c.hp = Math.max(0,c.hp + sign * Number(amount.value))
+        refresh()
+      })
+    }
+    const note = field(controls,'Effect note','text',c.note)
+    note.parentElement.className = 'note'
+    note.oninput = () => { c.note = note.value; save() }
+    note.onblur = updateStatus
+    button(controls,c.out ? 'Return to order' : 'Mark out',() => { c.out = !c.out; refresh() })
+    if (state.roster[i-1]?.roll === c.roll) button(controls,'Move earlier in tie',() => {
+      state.roster.splice(i-1,0,state.roster.splice(i,1)[0]); refresh()
+    })
+    if (c.creature?.source === '2014') row.append(replacementPicker(c))
+    if (c.creature) row.append(creatureCard(c.creature))
+    row.append(controls)
+    $('rows').append(row)
+  })
+}
+function addCombatant(name, roll, creature = null) {
+  state.roster.push({ id: crypto.randomUUID(), name, roll, hp: creature?.hp ?? null, note: '', out: false, creature })
+  state.roster.sort((a,b) => b.roll-a.roll)
+}
+function refresh() { save(); render() }
+$('add').onsubmit = e => {
+  e.preventDefault()
+  const name = $('nameField').value.trim()
+  if (!name) return
+  addCombatant(name, Number($('roll').value))
+  e.target.reset(); refresh(); $('nameField').focus()
+}
+$('advance').onclick = () => {
+  const next = nextTurn()
+  if (!next) return
+  if (state.phase === 'active') state.history.push({ current:state.current, round:state.round })
+  state.phase = 'active'
+  state.current = next.id
+  if (next.wraps) state.round++
+  refresh()
+}
+$('undo').onclick = () => { Object.assign(state,state.history.pop()); refresh() }
+$('end').onclick = () => {
+  if (state.phase === 'ended') state = fresh(state.seats)
+  else state.phase = 'ended'
+  refresh()
+}
+function suggestions() {
+  $('players').replaceChildren(...state.seats.filter(Boolean).map(name => new Option(name)))
+  $('remove').disabled = state.seats.length <= 1 || !state.seats.includes('')
+}
+function drawSeats() {
+  $('table').querySelectorAll('input').forEach(el => el.remove())
+  state.seats.forEach((name,i) => {
+    const angle = i * 2*Math.PI/state.seats.length - Math.PI/2
+    const input = document.createElement('input')
+    input.className = 'seat'
+    input.placeholder = 'Seat ' + (i+1)
+    input.setAttribute('aria-label',input.placeholder + ' name')
+    input.style.left = (50 + 37*Math.cos(angle))+'%'
+    input.style.top = (50 + 41*Math.sin(angle))+'%'
+    input.value = name
+    input.oninput = () => { state.seats[i]=input.value; suggestions(); save() }
+    $('table').append(input)
+  })
+  $('seat').disabled = state.seats.length >= 10
+  suggestions()
+}
+$('seat').onclick = () => { state.seats.push(''); drawSeats(); save(); $('table').lastChild.focus() }
+$('remove').onclick = () => { state.seats.splice(state.seats.lastIndexOf(''),1); drawSeats(); save() }
+drawSeats()
