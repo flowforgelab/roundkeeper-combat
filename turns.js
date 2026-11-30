@@ -65,6 +65,49 @@ function filterHealingTargets() {
   select.required = true
 }
 $('healSearch').oninput = filterHealingTargets
+function spellRoll(choice) {
+  if (!choice || choice.cap != null || !['Spells','Reaction spells','Homebrew spells'].includes(choice.group)) return null
+  if (choice.group !== 'Homebrew spells') {
+    const roll = choice.roll || playerSpells.find(spell => spell.name.toLowerCase() === choice.name.toLowerCase())?.roll
+    if (roll) return roll
+  }
+  // A recorded homebrew effect may specify dice even when its cap field was left empty.
+  const dice = [...choice.text.matchAll(/\b(\d+)d(\d+)(?:\s*([+-])\s*(\d+))?\s+(?:[a-z]+\s+)?damage\b/gi)]
+  if (dice.length !== 1) return null
+  const [,count,sides,sign,bonus] = dice[0]
+  return {level:0, dice:Number(count)*Number(sides),flat:Number(bonus || 0)*(sign === '-' ? -1 : 1),
+    attack:/attack roll|spell attack/i.test(choice.text),half:/half (?:as much |the )?damage/i.test(choice.text)}
+}
+function configureCastLevel(choice) {
+  const roll = spellRoll(choice)
+  const selector = $('castLevel')
+  selector.replaceChildren()
+  $('castLevelLabel').hidden = !roll
+  if (!roll) return
+  $('castLevelTitle').textContent = roll.cantrip ? 'Caster level' : 'Casting level'
+  const levels = roll.cantrip ? [1,5,11,17] : [roll.level]
+  if (roll.step) for (let n = roll.level + 1; n <= 9; n++) levels.push(n)
+  for (const level of levels) selector.add(new Option(level ? 'Level ' + level : 'Base effect', level))
+  // Monster spellcasting entries list the level used by that creature.
+  const printed = choice.text.match(/· Level (\d+) ·/)
+  if (printed && levels.includes(Number(printed[1]))) selector.value = printed[1]
+  selector.add(new Option('DM override','manual'))
+}
+function calculatedSpellCap(choice, outcome) {
+  const roll = spellRoll(choice)
+  if (!roll || $('castLevel').value === 'manual') return null
+  const level = Number($('castLevel').value)
+  const tiers = roll.cantrip ? [5,11,17].filter(n => level >= n).length : 0
+  const dice = roll.dice * (1 + tiers) + (roll.step || 0)*Math.max(0,level-roll.level)
+  const total = dice * (roll.attack && outcome === 'Critical hit' ? 2 : 1) + roll.flat
+  if (outcome === 'Save succeeded') return roll.half ? Math.floor(total/2) : 0
+  return Math.max(0,total)
+}
+$('castLevel').onchange = updateDamageLimit
+function spellLimitKey(choice) {
+  if (!choice || !['Spells','Reaction spells','Homebrew spells'].includes(choice.group)) return null
+  return 'roundkeeper.spellLimit.v1.' + (choice.id || choice.name)
+}
 function updateAction() {
   const choice = choices[$('action').selectedIndex]
   $('rules').textContent = choice?.text || ''
@@ -77,10 +120,15 @@ function updateAction() {
   $('outcome').value = 'Used'
   lastRoll = ''
   $('magicType').value = choice?.magicType || state.roster.find(c=>c.id===state.current)?.creature?.magicType || ''
+  configureCastLevel(choice)
   configureDamageTypes(choice)
   $('effectMode').value = choice?.mode || 'damage'
   $('healing').value = ''
   $('limit').value = ''
+  const limitKey = spellLimitKey(choice)
+  if (limitKey) {
+    try { $('limit').value = localStorage.getItem(limitKey) || '' } catch {}
+  }
   updateDamageLimit()
 }
 function listedMaximum(text, outcome) {
@@ -99,7 +147,7 @@ function listedMaximum(text, outcome) {
 }
 function updateDamageLimit() {
   const choice = choices[$('action').selectedIndex]
-  const max = $('outcome').value === 'Miss' ? 0 : choice?.cap ?? listedMaximum(choice?.text || '', $('outcome').value)
+  const max = $('outcome').value === 'Miss' ? 0 : choice?.cap ?? calculatedSpellCap(choice, $('outcome').value) ?? listedMaximum(choice?.text || '', $('outcome').value)
   const mode = $('effectMode').value
   $('damage').setCustomValidity('')
   const healing = mode !== 'damage'
@@ -301,6 +349,11 @@ $('play').onsubmit = event => {
     }
   }
   state.events ??= []
+  const limitKey = spellLimitKey(choices[$('action').selectedIndex])
+  if (limitKey && !$('limit').disabled && $('limit').value !== '') {
+    try { localStorage.setItem(limitKey, $('limit').value) }
+    catch { $('notice').textContent = 'Browser storage unavailable. Spell cap could not be saved.' }
+  }
   state.events.push(entry)
   state.history.push({ ...turnSnapshot(), resolved:true, target:target.id, hpLost, healed:healed?.id, hpGained })
   state.used = (state.used || 0) + 1
